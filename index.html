@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HDRV Studio — Immersive Design</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --cyan: #00f0ff;
+  --coral: #ff6b6b;
+  --gold: #ffd700;
+  --bg: #000000;
+  --surface: rgba(255,255,255,0.03);
+  --glass: rgba(255,255,255,0.05);
+  --text: #e0e0e0;
+  --text-dim: #888;
+}
+
+html {
+  background: var(--bg);
+  overflow-x: hidden;
+  height: 100%;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  cursor: none;
+  -webkit-font-smoothing: antialiased;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Scrollbar */
+body::-webkit-scrollbar { width: 4px; }
+body::-webkit-scrollbar-track { background: transparent; }
+body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
+
+/* ── PRELOADER ── */
+#preloader {
+  position: fixed; inset: 0; z-index: 9999;
+  background: var(--bg);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  transition: opacity 0.8s cubic-bezier(0.4,0,0.2,1), visibility 0.8s cubic-bezier(0.4,0,0.2,1);
+}
+#preloader.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+.preloader-logo {
+  font-size: clamp(2rem, 5vw, 4rem);
+  font-weight: 900; letter-spacing: -0.03em;
+  background: linear-gradient(135deg, var(--cyan), var(--coral), var(--gold));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 2rem;
+  animation: logoPulse 2s ease-in-out infinite;
+}
+@keyframes logoPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+.preloader-bar-track {
+  width: min(300px, 60vw); height: 2px;
+  background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden;
+}
+.preloader-bar-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--cyan), var(--coral));
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}
+.preloader-pct {
+  margin-top: 0.75rem; font-size: 0.7rem;
+  color: var(--text-dim); letter-spacing: 0.15em;
+}
+
+/* ── CUSTOM CURSOR ── */
+.cursor {
+  position: fixed; z-index: 10000; pointer-events: none;
+  width: 24px; height: 24px;
+  border: 1.5px solid rgba(255,255,255,0.6);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  transition: width 0.35s cubic-bezier(0.16,1,0.3,1),
+              height 0.35s cubic-bezier(0.16,1,0.3,1),
+              border-color 0.35s ease,
+              background 0.35s ease,
+              border-width 0.35s ease;
+  mix-blend-mode: difference;
+  will-change: transform;
+}
+.cursor-dot {
+  position: fixed; z-index: 10001; pointer-events: none;
+  width: 4px; height: 4px;
+  background: #fff;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  will-change: transform;
+}
+.cursor.hover {
+  width: 64px; height: 64px;
+  border-color: var(--cyan);
+  background: rgba(0,240,255,0.08);
+  border-width: 1px;
+}
+.cursor.magnetic {
+  width: 52px; height: 52px;
+  border-color: var(--coral);
+  background: rgba(255,107,107,0.06);
+}
+
+/* ── CANVAS ── */
+#bg-canvas {
+  position: fixed; inset: 0; z-index: 0;
+}
+
+/* ── VIDEO BACKDROP ── */
+#video-backdrop {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.12;
+}
+#video-backdrop .gradient-bg {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(0,240,255,0.12) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 80% 50%, rgba(255,107,107,0.08) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 20% 80%, rgba(255,215,0,0.05) 0%, transparent 50%);
+  animation: backdropShift 12s ease-in-out infinite alternate;
+}
+@keyframes backdropShift {
+  0% { opacity: 0.8; }
+  100% { opacity: 1; }
+}
+
+/* ── GRAIN + VIGNETTE ── */
+#grain-overlay {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none;
+}
+#grain-overlay canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  mix-blend-mode: overlay; opacity: 0.035;
+}
+#grain-overlay::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at center, transparent 30%, rgba(0,0,0,0.75) 100%);
+}
+
+/* ── SCROLL CONTAINER ── */
+#scroll-container {
+  position: fixed; top: 0; left: 0; width: 100%;
+  z-index: 3;
+  will-change: transform;
+}
+
+/* Spacer for native scroll */
+#scroll-spacer {
+  pointer-events: none;
+  visibility: hidden;
+}
+
+/* ── NAV ── */
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  padding: 2rem clamp(1rem, 5vw, 4rem);
+  display: flex; justify-content: space-between; align-items: center;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  background: rgba(0,0,0,0.25);
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+}
+.nav-logo {
+  font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em;
+  color: #fff; text-decoration: none;
+}
+.nav-logo span { color: var(--cyan); }
+.nav-links {
+  display: flex; gap: 2rem; list-style: none;
+}
+.nav-links a {
+  color: var(--text-dim); text-decoration: none;
+  font-size: 0.78rem; font-weight: 500; letter-spacing: 0.08em;
+  text-transform: uppercase; transition: color 0.3s;
+}
+.nav-links a:hover { color: #fff; }
+
+/* ── SECTIONS ── */
+.section {
+  min-height: 100vh; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 6rem clamp(1rem, 5vw, 4rem);
+  position: relative;
+}
+
+/* ── HERO ── */
+.hero { min-height: 100vh; padding-top: 4rem; }
+.hero-tag {
+  font-size: 0.7rem; letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--cyan); margin-bottom: 1.5rem;
+  opacity: 0; animation: fadeUp 0.8s 0.6s forwards;
+}
+.hero-title {
+  font-size: clamp(3rem, 10vw, 8rem); font-weight: 900;
+  line-height: 0.9; letter-spacing: -0.04em; text-align: center;
+  color: #fff;
+  opacity: 0; animation: fadeUp 0.8s 0.8s forwards;
+}
+.hero-title .accent { color: var(--coral); }
+.hero-sub {
+  margin-top: 1.5rem; font-size: clamp(0.9rem, 2vw, 1.2rem);
+  color: var(--text-dim); text-align: center; max-width: 500px;
+  line-height: 1.6;
+  opacity: 0; animation: fadeUp 0.8s 1s forwards;
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ── MAGNETIC BUTTON ── */
+.magnetic-btn {
+  display: inline-block; position: relative;
+  padding: 1.1rem 3rem; margin-top: 2.5rem;
+  font-size: 0.85rem; font-weight: 700;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  color: #000; background: #fff;
+  border: none; border-radius: 100px;
+  cursor: none; text-decoration: none;
+  transition: background 0.3s, color 0.3s, box-shadow 0.4s;
+  opacity: 0; animation: fadeUp 0.8s 1.2s forwards;
+  will-change: transform;
+}
+.magnetic-btn:hover {
+  background: var(--cyan);
+  box-shadow: 0 0 50px rgba(0,240,255,0.35), 0 0 100px rgba(0,240,255,0.1), 0 0 150px rgba(0,240,255,0.05);
+}
+
+/* ── GLASS CARDS ── */
+.glass-card {
+  background: rgba(255,255,255,0.025);
+  backdrop-filter: blur(40px);
+  -webkit-backdrop-filter: blur(40px);
+  border: 1px solid rgba(255,255,255,0.05);
+  border-radius: 24px; padding: 3rem;
+  max-width: 640px; width: 100%;
+  transition: border-color 0.4s, background 0.4s;
+}
+.glass-card:hover {
+  border-color: rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.04);
+}
+.glass-card h3 {
+  font-size: 1.6rem; font-weight: 700; margin-bottom: 0.75rem;
+  letter-spacing: -0.02em; color: #fff;
+}
+.glass-card p {
+  color: var(--text-dim); line-height: 1.75; font-size: 0.95rem;
+}
+.glass-card .accent-line {
+  width: 48px; height: 2px;
+  background: linear-gradient(90deg, var(--cyan), var(--coral));
+  margin-bottom: 1.5rem; border-radius: 2px;
+}
+
+/* ── STATS ROW ── */
+.stats-row {
+  display: flex; gap: clamp(2rem, 8vw, 6rem); flex-wrap: wrap;
+  justify-content: center; margin-top: 2.5rem;
+}
+.stat-item { text-align: center; }
+.stat-num {
+  font-size: clamp(2rem, 5vw, 4.5rem); font-weight: 900;
+  letter-spacing: -0.03em; line-height: 1;
+  background: linear-gradient(135deg, var(--cyan), var(--coral));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.stat-label {
+  font-size: 0.7rem; letter-spacing: 0.15em; text-transform: uppercase;
+  color: var(--text-dim); margin-top: 0.6rem;
+}
+
+/* ── PROJECT GRID ── */
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.5rem; max-width: 1000px; width: 100%; margin-top: 3rem;
+}
+.project-card {
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.04);
+  border-radius: 16px; padding: 2rem;
+  transition: border-color 0.35s, background 0.35s, transform 0.35s;
+  cursor: none;
+}
+.project-card:hover {
+  border-color: rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.04);
+  transform: translateY(-4px);
+}
+.project-card .tag {
+  font-size: 0.6rem; letter-spacing: 0.15em; text-transform: uppercase;
+  color: var(--cyan); margin-bottom: 0.75rem; font-weight: 600;
+}
+.project-card h4 {
+  font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem; color: #fff;
+}
+.project-card p {
+  font-size: 0.82rem; color: var(--text-dim); line-height: 1.55;
+}
+
+/* ── TECH SCROLL ── */
+.tech-scroll {
+  display: flex; gap: 1.5rem; flex-wrap: wrap; justify-content: center;
+  max-width: 900px; width: 100%; margin-top: 2rem;
+}
+.tech-item {
+  font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--text-dim); white-space: nowrap;
+  padding: 0.5rem 1.2rem;
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 100px;
+  transition: border-color 0.3s, color 0.3s;
+}
+.tech-item:hover {
+  border-color: rgba(255,255,255,0.2);
+  color: #fff;
+}
+
+/* ── FOOTER ── */
+.footer {
+  min-height: 80vh; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  text-align: center; padding: 4rem;
+}
+.footer h2 {
+  font-size: clamp(2rem, 6vw, 5rem); font-weight: 900;
+  letter-spacing: -0.03em; margin-bottom: 1.5rem;
+  line-height: 1;
+}
+.footer p { color: var(--text-dim); max-width: 420px; line-height: 1.7; }
+.footer .email {
+  margin-top: 2rem; font-size: 1.05rem; color: var(--cyan);
+  text-decoration: none; letter-spacing: 0.05em;
+  transition: color 0.3s;
+}
+.footer .email:hover { color: #fff; }
+.footer-copy {
+  margin-top: 5rem; font-size: 0.7rem; color: rgba(255,255,255,0.15);
+  letter-spacing: 0.1em;
+}
+
+/* ── RESPONSIVE ── */
+@media (max-width: 768px) {
+  .nav { padding: 1.25rem clamp(0.75rem, 4vw, 2rem); }
+  .nav-links { gap: 1rem; }
+  .nav-links a { font-size: 0.65rem; }
+  .stats-row { gap: 2rem; }
+  .glass-card { padding: 1.5rem; }
+  .cursor, .cursor-dot { display: none; }
+  body { cursor: auto; }
+}
+</style>
+</head>
+<body>
+
+<!-- PRELOADER -->
+<div id="preloader">
+  <div class="preloader-logo">HDRV</div>
+  <div class="preloader-bar-track"><div class="preloader-bar-fill" id="bar-fill"></div></div>
+  <div class="preloader-pct" id="bar-pct">0%</div>
+</div>
+
+<!-- CUSTOM CURSOR -->
+<div class="cursor" id="cursor"></div>
+<div class="cursor-dot" id="cursor-dot"></div>
+
+<!-- THREE.JS CANVAS -->
+<canvas id="bg-canvas"></canvas>
+
+<!-- VIDEO BACKDROP -->
+<div id="video-backdrop"><div class="gradient-bg"></div></div>
+
+<!-- GRAIN + VIGNETTE -->
+<div id="grain-overlay"><canvas id="grain-canvas"></canvas></div>
+
+<!-- SCROLL SPACER -->
+<div id="scroll-spacer"></div>
+
+<!-- SCROLL CONTAINER -->
+<div id="scroll-container">
+
+  <!-- NAV -->
+  <nav class="nav">
+    <a href="#" class="nav-logo">HDRV<span>.</span></a>
+    <ul class="nav-links">
+      <li><a href="#work">Work</a></li>
+      <li><a href="#studio">Studio</a></li>
+      <li><a href="#craft">Craft</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ul>
+  </nav>
+
+  <!-- ACT 1: HERO -->
+  <section class="section hero" id="hero">
+    <div class="hero-tag">Design × Motion × Code</div>
+    <h1 class="hero-title">
+      We craft<br>
+      <span class="accent">immersive</span><br>
+      digital worlds
+    </h1>
+    <p class="hero-sub">
+      HDRV Studio blends cinematic motion, interactive 3D, and bold design to create experiences that feel alive.
+    </p>
+    <a href="#work" class="magnetic-btn" data-magnetic>Explore Work</a>
+  </section>
+
+  <!-- ACT 2: WORK -->
+  <section class="section" id="work">
+    <div class="glass-card">
+      <div class="accent-line"></div>
+      <h3>Selected Projects</h3>
+      <p>Every project is a universe — built with precision, animated with soul. From luxury brands to tech pioneers shaping the future of digital experience.</p>
+    </div>
+    <div class="project-grid">
+      <div class="project-card">
+        <div class="tag">Poppu</div>
+        <h4>Digital Ecosystem</h4>
+        <p>Award-winning brand platform with real-time 3D product configurator and cinematic storytelling at global scale.</p>
+      </div>
+      <div class="project-card">
+        <div class="tag">Drava</div>
+        <h4>Motion Identity</h4>
+        <p>Generative motion system powering a global brand refresh across every digital surface and touchpoint.</p>
+      </div>
+      <div class="project-card">
+        <div class="tag">Bolt</div>
+        <h4>Immersive Commerce</h4>
+        <p>WebGL-powered shopping experience redefining how premium products are discovered, explored, and purchased online.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ACT 3: STUDIO -->
+  <section class="section" id="studio">
+    <div class="glass-card">
+      <div class="accent-line"></div>
+      <h3>The Studio</h3>
+      <p>We are designers, engineers, and motion artists obsessed with the space where technology meets emotion. Every pixel, every frame, every interaction is intentional — crafted to evoke wonder.</p>
+    </div>
+    <div class="stats-row">
+      <div class="stat-item">
+        <div class="stat-num">150+</div>
+        <div class="stat-label">Projects Shipped</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num">23</div>
+        <div class="stat-label">Awards Won</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-num">12</div>
+        <div class="stat-label">Years Active</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ACT 4: CRAFT -->
+  <section class="section" id="craft">
+    <div class="glass-card">
+      <div class="accent-line"></div>
+      <h3>Our Craft</h3>
+      <p>We don't follow trends — we set them. Deep expertise across the full creative technology spectrum, from shader programming to motion systems.</p>
+    </div>
+    <div class="tech-scroll">
+      <span class="tech-item">WebGL / Three.js</span>
+      <span class="tech-item">React Three Fiber</span>
+      <span class="tech-item">GLSL Shaders</span>
+      <span class="tech-item">Motion Design</span>
+      <span class="tech-item">Generative Art</span>
+      <span class="tech-item">Real-time 3D</span>
+      <span class="tech-item">GSAP Animation</span>
+      <span class="tech-item">Creative Coding</span>
+      <span class="tech-item">UI/UX Design</span>
+      <span class="tech-item">Brand Systems</span>
+    </div>
+  </section>
+
+  <!-- ACT 5: CONTACT -->
+  <section class="section footer" id="contact">
+    <h2>Let's build<br>something<br><span style="color:var(--cyan)">extraordinary</span></h2>
+    <p>We partner with ambitious teams to create work that pushes boundaries and defines categories. Ready to start?</p>
+    <a href="mailto:hello@hdrv.studio" class="email">hello@hdrv.studio</a>
+    <div class="footer-copy">© 2026 HDRV Studio. All rights reserved.</div>
+  </section>
+
+</div>
+
+<!-- THREE.JS IMPORT MAP -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+// ─────────────────────────────────────
+// PRELOADER
+// ─────────────────────────────────────
+const preloader = document.getElementById('preloader');
+const barFill = document.getElementById('bar-fill');
+const barPct = document.getElementById('bar-pct');
+let loadProgress = 0;
+
+function updatePreloader(pct) {
+  loadProgress = pct;
+  barFill.style.width = `${pct}%`;
+  barPct.textContent = `${Math.round(pct)}%`;
+}
+
+// Simulate progressive loading
+const loadSteps = [15, 30, 48, 62, 75, 85, 92, 97, 100];
+let loadStepIdx = 0;
+const loadTimer = setInterval(() => {
+  if (loadStepIdx < loadSteps.length - 1) {
+    loadStepIdx++;
+    updatePreloader(loadSteps[loadStepIdx]);
+  }
+}, 250);
+
+// ─────────────────────────────────────
+// THREE.JS SETUP
+// ─────────────────────────────────────
+const canvas = document.getElementById('bg-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.z = 10;
+
+// Post-processing
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.7,   // strength
+  0.4,   // radius
+  0.8    // threshold
+);
+composer.addPass(bloomPass);
+
+// ─────────────────────────────────────
+// LIGHTS
+// ─────────────────────────────────────
+scene.add(new THREE.AmbientLight(0x0a0a20, 0.6));
+
+const pointLight1 = new THREE.PointLight(0x00f0ff, 35, 25);
+pointLight1.position.set(6, 3, 6);
+scene.add(pointLight1);
+
+const pointLight2 = new THREE.PointLight(0xff6b6b, 25, 18);
+pointLight2.position.set(-6, -2, 4);
+scene.add(pointLight2);
+
+const pointLight3 = new THREE.PointLight(0xffd700, 12, 15);
+pointLight3.position.set(0, 4, -2);
+scene.add(pointLight3);
+
+// ─────────────────────────────────────
+// 3D OBJECTS
+// ─────────────────────────────────────
+const objects = [];
+
+function createMat(hex, emissiveIntensity = 0.3) {
+  return new THREE.MeshStandardMaterial({
+    color: hex,
+    roughness: 0.1,
+    metalness: 0.15,
+    emissive: hex,
+    emissiveIntensity
+  });
+}
+
+const matCyan = createMat(0x00f0ff, 0.45);
+const matCoral = createMat(0xff6b6b, 0.35);
+const matGold = createMat(0xffd700, 0.35);
+const matWire = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  roughness: 0.5,
+  metalness: 0.05,
+  wireframe: true,
+  emissive: 0xffffff,
+  emissiveIntensity: 0.08
+});
+
+// Large torus — cyan
+const t1 = new THREE.Mesh(new THREE.TorusGeometry(2, 0.04, 32, 140), matCyan);
+t1.position.set(3, 1.8, -3);
+t1.rotation.x = 0.5;
+scene.add(t1); objects.push(t1);
+
+// Medium torus — coral
+const t2 = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.035, 32, 110), matCoral);
+t2.position.set(-3.2, -1.2, -2);
+t2.rotation.y = 1.2;
+scene.add(t2); objects.push(t2);
+
+// Icosahedron — gold
+const ico = new THREE.Mesh(new THREE.IcosahedronGeometry(0.8, 0), matGold);
+ico.position.set(0.5, 2.2, -1.5);
+scene.add(ico); objects.push(ico);
+
+// Wireframe sphere
+const ws = new THREE.Mesh(new THREE.SphereGeometry(1.05, 36, 36), matWire);
+ws.position.set(-1.8, 2, -0.8);
+scene.add(ws); objects.push(ws);
+
+// Small ring
+const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.025, 16, 72), matCyan);
+ring.position.set(3.5, -1, -1.5);
+scene.add(ring); objects.push(ring);
+
+// Octahedron
+const oct = new THREE.Mesh(new THREE.OctahedronGeometry(0.5, 0), matCoral);
+oct.position.set(-2.5, -0.5, -0.8);
+scene.add(oct); objects.push(oct);
+
+// Floating cubes
+for (let i = 0; i < 6; i++) {
+  const size = 0.12 + Math.random() * 0.15;
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), matGold);
+  cube.position.set(
+    -2.5 + Math.random() * 5,
+    -2 + Math.random() * 3,
+    -1.5 + Math.random() * 2
+  );
+  cube.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+  scene.add(cube);
+  objects.push(cube);
+}
+
+// ─────────────────────────────────────
+// PARTICLE SYSTEM
+// ─────────────────────────────────────
+const PARTICLE_COUNT = 900;
+const particleGeo = new THREE.BufferGeometry();
+const positions = new Float32Array(PARTICLE_COUNT * 3);
+const velocities = new Float32Array(PARTICLE_COUNT * 3);
+const originals = new Float32Array(PARTICLE_COUNT * 3);
+
+for (let i = 0; i < PARTICLE_COUNT; i++) {
+  const i3 = i * 3;
+  const r = 4 + Math.random() * 8;
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.acos(2 * Math.random() - 1) * 0.7;
+  positions[i3] = Math.cos(theta) * Math.sin(phi) * r;
+  positions[i3 + 1] = Math.sin(theta) * Math.sin(phi) * r * 0.6;
+  positions[i3 + 2] = Math.cos(phi) * r * 0.4 - 3;
+  originals[i3] = positions[i3];
+  originals[i3 + 1] = positions[i3 + 1];
+  originals[i3 + 2] = positions[i3 + 2];
+  velocities[i3] = velocities[i3 + 1] = velocities[i3 + 2] = 0;
+}
+
+particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+const particleMat = new THREE.PointsMaterial({
+  color: 0xffffff,
+  size: 0.016,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  transparent: true,
+  opacity: 0.65
+});
+const particles = new THREE.Points(particleGeo, particleMat);
+scene.add(particles);
+
+// ─────────────────────────────────────
+// MOUSE STATE
+// ─────────────────────────────────────
+const mouse = { tx: 0, ty: 0, sx: 0, sy: 0, nx: 0, ny: 0 };
+
+document.addEventListener('mousemove', (e) => {
+  mouse.tx = e.clientX;
+  mouse.ty = e.clientY;
+  mouse.nx = (e.clientX / window.innerWidth) * 2 - 1;
+  mouse.ny = -(e.clientY / window.innerHeight) * 2 + 1;
+});
+
+// Touch support
+document.addEventListener('touchmove', (e) => {
+  const t = e.touches[0];
+  mouse.tx = t.clientX;
+  mouse.ty = t.clientY;
+  mouse.nx = (t.clientX / window.innerWidth) * 2 - 1;
+  mouse.ny = -(t.clientY / window.innerHeight) * 2 + 1;
+}, { passive: true });
+
+// ─────────────────────────────────────
+// CUSTOM CURSOR
+// ─────────────────────────────────────
+const cursorEl = document.getElementById('cursor');
+const cursorDot = document.getElementById('cursor-dot');
+let cx = 0, cy = 0, cdx = 0, cdy = 0;
+
+function updateCursor() {
+  cx += (mouse.tx - cx) * 0.14;
+  cy += (mouse.ty - cy) * 0.14;
+  cdx += (mouse.tx - cdx) * 0.35;
+  cdy += (mouse.ty - cdy) * 0.35;
+  cursorEl.style.transform = `translate3d(${cx - 12}px, ${cy - 12}px, 0)`;
+  cursorDot.style.transform = `translate3d(${cdx - 2}px, ${cdy - 2}px, 0)`;
+}
+
+// Hover classes
+document.querySelectorAll('[data-magnetic], .magnetic-btn').forEach(el => {
+  el.addEventListener('mouseenter', () => cursorEl.classList.add('magnetic'));
+  el.addEventListener('mouseleave', () => cursorEl.classList.remove('magnetic'));
+});
+document.querySelectorAll('a, button, .project-card, .tech-item, .glass-card').forEach(el => {
+  el.addEventListener('mouseenter', () => cursorEl.classList.add('hover'));
+  el.addEventListener('mouseleave', () => cursorEl.classList.remove('hover'));
+});
+
+// ─────────────────────────────────────
+// MAGNETIC BUTTONS
+// ─────────────────────────────────────
+document.querySelectorAll('[data-magnetic]').forEach(btn => {
+  let rafId = null;
+  btn.addEventListener('mousemove', (e) => {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      const rect = btn.getBoundingClientRect();
+      const dx = (e.clientX - (rect.left + rect.width / 2)) * 0.28;
+      const dy = (e.clientY - (rect.top + rect.height / 2)) * 0.28;
+      btn.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      rafId = null;
+    });
+  });
+  btn.addEventListener('mouseleave', () => {
+    btn.style.transform = 'translate3d(0, 0, 0)';
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  });
+});
+
+// ─────────────────────────────────────
+// SMOOTH SCROLL (Lenis-style custom lerp)
+// ─────────────────────────────────────
+const scrollContainer = document.getElementById('scroll-container');
+const scrollSpacer = document.getElementById('scroll-spacer');
+
+let currentScroll = 0;
+let targetScroll = 0;
+
+function updateSpacerHeight() {
+  const contentHeight = scrollContainer.scrollHeight;
+  scrollSpacer.style.height = `${contentHeight}px`;
+}
+
+// Recalc spacer on resize
+const spacerObserver = new ResizeObserver(() => updateSpacerHeight());
+spacerObserver.observe(scrollContainer);
+updateSpacerHeight();
+
+// Listen to native scroll
+window.addEventListener('scroll', () => {
+  targetScroll = window.scrollY;
+}, { passive: true });
+
+// Wheel for trackpad precision
+window.addEventListener('wheel', (e) => {
+  // Let native scroll handle it via the spacer
+}, { passive: true });
+
+function lerpScroll() {
+  // Lerp toward target
+  currentScroll += (targetScroll - currentScroll) * 0.08;
+  if (Math.abs(targetScroll - currentScroll) < 0.05) {
+    currentScroll = targetScroll;
+  }
+  scrollContainer.style.transform = `translate3d(0, ${-currentScroll}px, 0)`;
+}
+
+// ─────────────────────────────────────
+// GRAIN
+// ─────────────────────────────────────
+const grainCanvasEl = document.getElementById('grain-canvas');
+const gCtx = grainCanvasEl.getContext('2d');
+let grainW = 256, grainH = 256;
+
+function resizeGrainCanvas() {
+  grainCanvasEl.width = grainW;
+  grainCanvasEl.height = grainH;
+}
+resizeGrainCanvas();
+
+// Pre-generate grain texture, animate by offsetting
+const grainData = gCtx.createImageData(grainW, grainH);
+for (let i = 0; i < grainData.data.length; i += 4) {
+  const v = Math.random() * 255;
+  grainData.data[i] = v;
+  grainData.data[i+1] = v;
+  grainData.data[i+2] = v;
+  grainData.data[i+3] = 255;
+}
+
+let grainOffset = 0;
+function animateGrain() {
+  grainOffset = (grainOffset + 1) % grainH;
+  gCtx.putImageData(grainData, 0, -grainOffset);
+  gCtx.putImageData(grainData, 0, grainH - grainOffset);
+}
+
+// ─────────────────────────────────────
+// ANIMATION LOOP
+// ─────────────────────────────────────
+const clock = new THREE.Clock();
+let grainTimer = 0;
+
+function animate(timestamp) {
+  requestAnimationFrame(animate);
+
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const t = timestamp * 0.001;
+
+  // Smooth mouse for 3D
+  mouse.sx += (mouse.nx - mouse.sx) * 3.5 * dt;
+  mouse.sy += (mouse.ny - mouse.sy) * 3.5 * dt;
+
+  // Camera: subtle mouse follow with depth
+  const camTargetX = mouse.sx * 1.8;
+  const camTargetY = mouse.sy * 0.9;
+  camera.position.x += (camTargetX - camera.position.x) * 2 * dt;
+  camera.position.y += (camTargetY - camera.position.y) * 2 * dt;
+  camera.lookAt(0, 0, -1);
+
+  // Rotate objects individually
+  t1.rotation.x += 0.12 * dt;
+  t1.rotation.z += 0.08 * dt;
+  t2.rotation.y += 0.18 * dt;
+  t2.rotation.x += 0.1 * dt;
+  ico.rotation.x += 0.35 * dt;
+  ico.rotation.y += 0.28 * dt;
+  ws.rotation.x += 0.09 * dt;
+  ws.rotation.y += 0.13 * dt;
+  ring.rotation.z += 0.25 * dt;
+  oct.rotation.x += 0.4 * dt;
+  oct.rotation.y += 0.3 * dt;
+
+  // Tilt objects toward mouse (subtle)
+  const tiltX = mouse.sy * 0.15;
+  const tiltY = mouse.sx * 0.15;
+  objects.forEach((obj, i) => {
+    obj.rotation.x += (tiltX + obj.rotation.x * 0.05 - obj.rotation.x) * 1.2 * dt;
+    obj.rotation.y += (tiltY + i * 0.3 + t * 0.15 - obj.rotation.y) * 1.2 * dt;
+  });
+
+  // Particles: flee from cursor in 3D space
+  const mwX = mouse.sx * 7;
+  const mwY = mouse.sy * 4.5;
+  const posArr = particles.geometry.attributes.position.array;
+
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const i3 = i * 3;
+    const px = posArr[i3];
+    const py = posArr[i3 + 1];
+    const pz = posArr[i3 + 2];
+
+    const dx = px - mwX;
+    const dy = py - mwY;
+    const distSq = dx * dx + dy * dy + 0.05;
+    const force = Math.min(3.5 / distSq, 10);
+
+    velocities[i3] += (dx / Math.sqrt(distSq)) * force * dt * 12;
+    velocities[i3 + 1] += (dy / Math.sqrt(distSq)) * force * dt * 12;
+    velocities[i3 + 2] += ((pz + 2) * 0.08) * dt;
+
+    // Spring
+    velocities[i3] += (originals[i3] - px) * 1.2 * dt;
+    velocities[i3 + 1] += (originals[i3 + 1] - py) * 1.2 * dt;
+    velocities[i3 + 2] += (originals[i3 + 2] - pz) * 1.2 * dt;
+
+    // Damping
+    velocities[i3] *= 0.9;
+    velocities[i3 + 1] *= 0.9;
+    velocities[i3 + 2] *= 0.9;
+
+    posArr[i3] += velocities[i3] * dt;
+    posArr[i3 + 1] += velocities[i3 + 1] * dt;
+    posArr[i3 + 2] += velocities[i3 + 2] * dt;
+  }
+  particles.geometry.attributes.position.needsUpdate = true;
+
+  // Pulsing lights
+  pointLight1.intensity = 30 + Math.sin(t * 1.4) * 10;
+  pointLight2.intensity = 22 + Math.cos(t * 1.7) * 8;
+  pointLight3.intensity = 10 + Math.sin(t * 2.1 + 1) * 4;
+
+  // Update systems
+  updateCursor();
+  lerpScroll();
+
+  // Grain every 50ms
+  grainTimer += dt;
+  if (grainTimer > 0.05) {
+    animateGrain();
+    grainTimer = 0;
+  }
+
+  // Render
+  composer.render();
+}
+
+// ─────────────────────────────────────
+// RESIZE
+// ─────────────────────────────────────
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  updateSpacerHeight();
+});
+
+// ─────────────────────────────────────
+// INIT
+// ─────────────────────────────────────
+async function init() {
+  // Wait for load simulation
+  await new Promise(r => {
+    const check = () => {
+      if (loadProgress >= 97) {
+        clearInterval(loadTimer);
+        updatePreloader(100);
+        setTimeout(r, 400);
+      } else {
+        requestAnimationFrame(check);
+      }
+    };
+    check();
+  });
+
+  preloader.classList.add('hidden');
+  document.body.style.cursor = 'none';
+
+  // Start animation
+  requestAnimationFrame(animate);
+}
+
+updatePreloader(5);
+init();
+</script>
+</body>
+</html>
