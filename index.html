@@ -21,6 +21,7 @@
 html {
   background: var(--bg);
   overflow-x: hidden;
+  overflow-y: auto;
   height: 100%;
 }
 
@@ -30,15 +31,14 @@ body {
   color: var(--text);
   cursor: none;
   -webkit-font-smoothing: antialiased;
-  height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
+  min-height: 100%;
+  overflow: visible;
 }
 
 /* Scrollbar */
-body::-webkit-scrollbar { width: 4px; }
-body::-webkit-scrollbar-track { background: transparent; }
-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
+html::-webkit-scrollbar { width: 4px; }
+html::-webkit-scrollbar-track { background: transparent; }
+html::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
 
 /* ── PRELOADER ── */
 #preloader {
@@ -775,17 +775,21 @@ const spacerObserver = new ResizeObserver(() => updateSpacerHeight());
 spacerObserver.observe(scrollContainer);
 updateSpacerHeight();
 
-// Listen to native scroll
-window.addEventListener('scroll', () => {
-  targetScroll = window.scrollY;
-}, { passive: true });
+// Listen to native scroll (handle both window and body scrolling)
+function updateTargetScroll() {
+  targetScroll = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+}
+window.addEventListener('scroll', updateTargetScroll, { passive: true });
+document.addEventListener('scroll', updateTargetScroll, { passive: true });
 
-// Wheel for trackpad precision
+// Also track wheel events for precision
 window.addEventListener('wheel', (e) => {
-  // Let native scroll handle it via the spacer
+  requestAnimationFrame(updateTargetScroll);
 }, { passive: true });
 
 function lerpScroll() {
+  // Always read actual scroll position (event may not fire on programmatic scroll)
+  targetScroll = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
   // Lerp toward target
   currentScroll += (targetScroll - currentScroll) * 0.08;
   if (Math.abs(targetScroll - currentScroll) < 0.05) {
